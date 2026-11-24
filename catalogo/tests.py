@@ -270,3 +270,40 @@ def test_view_consultar_codigo_barras_permissoes_e_respostas(client, voluntario,
     resposta_nao_encontrado = client.get(url, {"codigo": "00000000"})
     assert resposta_nao_encontrado.status_code == 200
     assert resposta_nao_encontrado.json() == {"encontrado": False}
+
+
+def test_inferir_categoria_conveniencia_e_casos_ambiguos():
+    from catalogo.servicos import _inferir_categoria
+
+    casos = [
+        # Falsos positivos por substring corrigidos
+        ({"categories_tags": ["pt:bolachas"]}, Produto.Categoria.DOCE),
+        ({"categories_tags": ["en:hygiene", "pt:enxaguante-bucal"]}, Produto.Categoria.OUTRO),
+        # Regras específicas resolvem ambiguidades entre categorias
+        ({"categories_tags": ["en:iced-teas", "en:teas", "en:beverages"]}, Produto.Categoria.BEBIDA),
+        ({"categories_tags": ["en:chocolate-milks", "pt:achocolatados"]}, Produto.Categoria.BEBIDA),
+        ({"categories_tags": ["pt:balas-de-cafe"]}, Produto.Categoria.DOCE),
+        ({"categories_tags": ["en:crackers", "pt:biscoito-salgado"]}, Produto.Categoria.LANCHE),
+        ({"categories_tags": ["pt:paes-de-queijo"]}, Produto.Categoria.LANCHE),
+        ({"categories_tags": ["pt:chocolate-quente"]}, Produto.Categoria.CAFE),
+        # Itens típicos de lojinha de conveniência
+        ({"categories_tags": ["en:beers", "en:alcoholic-beverages"]}, Produto.Categoria.BEBIDA),
+        ({"categories_tags": ["en:energy-drinks"]}, Produto.Categoria.BEBIDA),
+        ({"categories_tags": ["en:crisps", "en:salty-snacks"]}, Produto.Categoria.LANCHE),
+        ({"categories_tags": ["pt:macarrao-instantaneo"]}, Produto.Categoria.LANCHE),
+        ({"categories_tags": ["en:chewing-gum"]}, Produto.Categoria.DOCE),
+        ({"categories_tags": ["en:ice-creams"]}, Produto.Categoria.DOCE),
+        ({"categories_tags": ["pt:pilhas-alcalinas"]}, Produto.Categoria.OUTRO),
+        ({"categories_tags": ["en:stationery"]}, Produto.Categoria.OUTRO),
+        # Fallback para o nome quando as categorias são ausentes ou genéricas
+        ({"categories_tags": [], "product_name_pt": "Água Mineral Sem Gás 500ml"}, Produto.Categoria.BEBIDA),
+        ({"categories_tags": ["en:groceries"], "product_name_pt": "Salgadinho Doritos 84g"}, Produto.Categoria.LANCHE),
+        # Categoria estruturada tem prioridade sobre nome promocional
+        (
+            {"categories_tags": ["en:candies"], "product_name_pt": "Bala Sabor Refrigerante de Cola"},
+            Produto.Categoria.DOCE,
+        ),
+    ]
+
+    for produto_api, esperado in casos:
+        assert _inferir_categoria(produto_api) == esperado, produto_api
